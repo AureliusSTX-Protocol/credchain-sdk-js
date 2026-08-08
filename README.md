@@ -1,6 +1,26 @@
 # StellarPass SDK
 
-`@stellarpass/sdk` — TypeScript SDK for wallet-native community access control on Stellar.
+`@stellarpass/sdk` is the TypeScript integration layer for StellarPass.
+
+It gives the frontend and external developers one typed boundary for reading the Soroban contract, building wallet-signable transactions, and consuming the API’s indexed read model. It does not custody keys and it does not sign or submit transactions on behalf of callers.
+
+## Where It Fits
+
+```text
+stellarpass-contracts  ->  contract interface and deployed IDs
+          |                         |
+          v                         v
+   direct RPC client          @stellarpass/sdk
+                                    |
+                       +------------+------------+
+                       v                         v
+                stellarpass-app          third-party apps
+                       |
+                       v
+                 stellarpass-api
+```
+
+The contract client is for on-chain state and unsigned transaction preparation. The API client is for indexed communities, events, freshness metadata, and chain/indexed verification modes.
 
 ## Install
 
@@ -8,63 +28,87 @@
 npm install @stellarpass/sdk @stellar/stellar-sdk
 ```
 
-## Quick Start
+## Create a Client
 
 ```ts
 import { createStellarPassClient } from "@stellarpass/sdk";
 
 const client = createStellarPassClient({
+  network: "testnet",
   rpcUrl: "https://soroban-testnet.stellar.org",
-  contractId: "CBQH2NMUDNV5BPFRSBR2F4AQZPDAD36BICWUBBRFYGRJO7ZKNHPF5RUI",
+  contractId: "<deployed-contract-id>",
+  apiBaseUrl: "https://<stellarpass-api>",
 });
-
-// Direct contract reads
-const hasAccess = await client.contract.hasAccess(walletAddress, communityId);
-const role = await client.contract.getRole(walletAddress, communityId);
-const community = await client.contract.getCommunity(communityId);
 ```
 
-## API Integration (optional)
+`apiBaseUrl` is optional. Without it, the client still exposes direct contract methods.
+
+## Contract Client
+
+Direct reads use Stellar RPC and are the correct source for security-sensitive decisions:
 
 ```ts
-const client = createStellarPassClient({
-  rpcUrl: "https://soroban-testnet.stellar.org",
-  contractId: "...",
-  apiBaseUrl: "https://api.stellarpass.dev",
-});
-
-// Indexed community data and events
-const communities = await client.api!.listCommunities();
-const access = await client.api!.getAccess(wallet, communityId, "indexed");
-const chainAccess = await client.api!.getAccess(wallet, communityId, "chain");
-const events = await client.api!.listEvents({ community_id: 1n });
+const hasAccess = await client.contract.hasAccess(walletAddress, 1);
+const role = await client.contract.getRole(walletAddress, 1);
+const community = await client.contract.getCommunity(1);
 ```
 
-## Building Transaction
+Transaction builders return prepared unsigned XDR. The caller passes that XDR to Freighter or another Stellar wallet:
 
 ```ts
-// These return unsigned XDR. Sign with your wallet before submitting.
-const xdr = await client.contract.buildCreateCommunityTx(adminWallet, "MyCommunity");
-const grantXdr = await client.contract.buildGrantRoleTx(adminWallet, 1n, memberWallet, "member", null);
-const revokeXdr = await client.contract.buildRevokeRoleTx(adminWallet, 1n, memberWallet);
+const xdr = await client.contract.buildGrantRoleTx(
+  adminWallet,
+  1,
+  memberWallet,
+  "Contributor",
+  null,
+);
+// sign xdr with the user wallet, then submit through Stellar RPC
 ```
 
-## Consistency Modes
+Available builders:
+
+- `buildCreateCommunityTx(admin, name)`
+- `buildGrantRoleTx(admin, communityId, member, role, expiresAt)`
+- `buildRevokeRoleTx(admin, communityId, member)`
+
+## API Client
+
+```ts
+const communities = await client.api?.listCommunities({ limit: 20 });
+const access = await client.api?.getAccess(wallet, 1, "indexed");
+const direct = await client.api?.getAccess(wallet, 1, "chain");
+const events = await client.api?.listEvents({ community_id: 1 });
+```
+
+The two verification sources are explicit:
 
 | Mode | Source | Use |
 |---|---|---|
-| `chain` | Direct RPC read | Security-sensitive verification |
-| `indexed` | API cache | UI, discovery, audit history |
+| `chain` | Direct contract read | Access enforcement and sensitive checks |
+| `indexed` | API/PostgreSQL projection | UI, discovery, audit history |
 
-API clients can request `chain` mode for current on-chain state. Contract client methods always read directly from chain.
+Indexed responses include freshness metadata because the API can lag behind the network.
+
+## Compatibility
+
+The SDK must be released against a known contract spec and deployment manifest. When contract method names, arguments, return types, or event payloads change, update the SDK and API indexer together and record the compatibility change in [`stellarpass-docs`](https://github.com/StellarPass/stellarpass-docs).
 
 ## Development
 
 ```bash
 npm install
+npm run typecheck
 npm run build
 npm test
 ```
+
+## Related Repositories
+
+- [`stellarpass-contracts`](https://github.com/StellarPass/stellarpass-contracts): authoritative contract interface.
+- [`stellarpass-api`](https://github.com/StellarPass/stellarpass-api): indexed REST API consumed by the API client.
+- [`stellarpass-app`](https://github.com/StellarPass/stellarpass-app): primary product consumer.
+- [`stellarpass-docs`](https://github.com/StellarPass/stellarpass-docs): integration and compatibility reference.
 
 ## License
 
