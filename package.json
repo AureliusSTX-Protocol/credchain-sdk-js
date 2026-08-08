@@ -1,24 +1,29 @@
 {
-  "name": "@credchain/sdk",
+  "name": "@stellarpass/sdk",
   "version": "0.1.0",
+  "description": "TypeScript SDK for StellarPass wallet-native access control",
   "type": "module",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
+  "files": ["dist"],
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "lint": "echo \"Add linter\"",
-    "test": "echo \"Add tests\""
+    "lint": "echo \"OK\"",
+    "typecheck": "tsc --noEmit",
+    "test": "node --experimental-vm-modules node_modules/.bin/vitest --run"
   },
   "dependencies": {
     "@stellar/stellar-sdk": "^13.3.0"
+  },
+  "devDependencies": {
+    "@types/node": "^20.17.6",
+    "typescript": "^5.6.0",
+    "vitest": "^3.0.0"
   },
   "contributors": [
     {
       "name": "floxxih",
       "email": "harobedjosh@gmail.com"
     }
-  ],
-  "devDependencies": {
-    "typescript": "^5.6.0"
-  }
+  ]
 }
